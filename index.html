@@ -62,6 +62,43 @@
     .diag-actions { display: flex; gap: 6px; justify-content: flex-end; }
     .diag-btn { padding: 4px 10px; font-size: 11px; font-weight: 700; border-radius: 7px; border: 1px solid #f87171; background: #7f1d1d; color: #fff; cursor: pointer; }
     #canvas-container { position: fixed; inset: 0; }
+
+    /* v9.0 視覺回饋層：浮動傷害字、瀕死紅暈、速度線 */
+    #combat-text-layer { position: fixed; inset: 0; pointer-events: none; z-index: 22; overflow: hidden; }
+    .float-txt {
+      position: absolute;
+      font-weight: 900;
+      text-shadow: 0 3px 10px rgba(0,0,0,0.9), 0 0 12px currentColor;
+      transform: translate(-50%, -50%) scale(0.7);
+      opacity: 1;
+      pointer-events: none;
+      white-space: nowrap;
+      animation: floatPop 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes floatPop {
+      0%   { opacity: 0; transform: translate(-50%, -30%) scale(0.55); }
+      18%  { opacity: 1; transform: translate(-50%, -65%) scale(1.18); }
+      45%  { opacity: 1; transform: translate(-50%, -95%) scale(1.0); }
+      100% { opacity: 0; transform: translate(-50%, -155%) scale(0.88); }
+    }
+    #low-hp-vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 11; opacity: 0;
+      background: radial-gradient(circle at center, transparent 52%, rgba(220, 38, 38, 0.52) 100%);
+      transition: opacity 0.25s;
+    }
+    #low-hp-vignette.active { animation: hpPulse 1.05s ease-in-out infinite; }
+    @keyframes hpPulse {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 0.85; }
+    }
+    #speed-lines {
+      position: fixed; inset: 0; pointer-events: none; z-index: 13; opacity: 0;
+      background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(254,240,138,0.16) 0deg 2deg, transparent 2deg 11deg);
+      -webkit-mask-image: radial-gradient(circle at center, transparent 36%, black 82%);
+      mask-image: radial-gradient(circle at center, transparent 36%, black 82%);
+      transition: opacity 0.18s;
+    }
+
     #pc-fx-flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .32s ease-out; z-index: 12; }
     #ver-badge { position: fixed; bottom: 10px; left: 12px; font-size: 11px; color: rgba(248,250,252,0.82); background: rgba(15,23,42,0.58); padding: 3px 8px; border-radius: 6px; z-index: 30; pointer-events: none; }
 
@@ -174,11 +211,14 @@
   <div id="pc-screen" class="screen active">
     <div id="canvas-container"></div>
     <div id="pc-fx-flash"></div>
+    <div id="low-hp-vignette"></div>
+    <div id="speed-lines"></div>
+    <div id="combat-text-layer"></div>
     <div id="combo-badge">3 HIT!</div>
     <div id="overdrive-banner">🔥 無雙劍氣發動！全範圍破防！</div>
     <div id="status-banner">DOUBLE CLEAVE!</div>
     <div id="countdown-banner">STAGE 1</div>
-    <div id="ver-badge">v8.2 防黑屏強化版</div>
+    <div id="ver-badge">v9.0 匠心堆料版</div>
 
     <!-- Boss 血條 -->
     <div id="boss-hud">
@@ -318,6 +358,7 @@
         <div class="small" id="conn-status">滑鼠模式（T 鍵突刺）</div>
         <div style="display:flex; gap:6px; justify-content:center; margin-top:6px;">
           <button class="btn btn-secondary" style="padding:4px 10px; font-size:12px;" onclick="triggerCalibration(true)">🎯 對正 (空白鍵)</button>
+          <button id="bgm-toggle-btn" class="btn btn-secondary" style="padding:4px 10px; font-size:12px;" onclick="toggleBGM()">🔊 音樂</button>
           <button class="btn btn-secondary" style="padding:4px 10px; font-size:12px;" onclick="enterSetupMode()">⚙️ 回大廳</button>
         </div>
       </div>
@@ -667,23 +708,84 @@ const ATTACK_SPECS = {
   dr: { name: '右上斜斬 ↙️', vx: -0.707, vy: -0.707, vec: null, startZ: -0.85, endZ:  0.95, arcRotZ:  Math.PI / 4 }
 };
 
-// ================= 進階 Web Audio 合成音效 =================
+// ================= 進階 Web Audio 合成音效＋防爆音壓縮器＋動態和風太鼓 BGM =================
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let actx = null;
+let masterBus = null;
 let noiseBuf = null;
 let masterVolume = 0.8;
+let bgmEnabled = true;
+let bgmTimer = null;
+let bgmStep = 0;
 
 function initAudio() {
   try {
     if (!actx) {
       actx = new AudioCtx();
+      // 主匯流排防爆音壓縮器（多音效重疊時不破音）
+      const comp = actx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.knee.value = 18;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.12;
+      comp.connect(actx.destination);
+      masterBus = comp;
+
       const sr = actx.sampleRate;
       noiseBuf = actx.createBuffer(1, sr, sr);
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < sr; i++) data[i] = Math.random() * 2 - 1;
+      startBGMLoop();
     }
     if (actx.state === 'suspended') actx.resume();
   } catch (e) {}
+}
+
+function toggleBGM() {
+  bgmEnabled = !bgmEnabled;
+  const btn = document.getElementById('bgm-toggle-btn');
+  if (btn) btn.textContent = bgmEnabled ? '🔊 音樂' : '🔇 靜音';
+}
+
+function startBGMLoop() {
+  if (bgmTimer) return;
+  // 和風五聲音階 (D minor pentatonic / Yo scale) + 太鼓節奏
+  const scale = [293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+  const melodyNormal = [0, -1, 2, 3, -1, 2, 4, 3, 0, -1, 5, 4, 3, -1, 2, -1];
+  const melodyBoss   = [0, 0, 3, 2, 4, 3, 5, 4, 6, 5, 4, 3, 2, 3, 4, 0];
+
+  bgmTimer = setInterval(() => {
+    if (!actx || actx.state !== 'running' || !bgmEnabled || masterVolume <= 0) return;
+    if (game.phase !== 'fighting' && game.phase !== 'advancing') return;
+
+    const isBoss = enemies.some(e => e.state !== 'dead' && e.spec.isBoss);
+    const isOD = game.overdrive > 0;
+    const step = bgmStep % 16;
+    bgmStep++;
+
+    // 1. 太鼓低音大鼓 (Taiko Don)
+    if (step === 0 || step === 6 || step === 8 || (isBoss && (step === 12 || step === 14))) {
+      playTone('sine', isOD ? 132 : 112, 42, 0.22, 0.22);
+      playNoiseBurst(0.06, 'lowpass', 420, 120, 0.14);
+    }
+    // 2. 鼓邊敲擊 (Ka)
+    if (step === 4 || step === 12 || (isOD && step % 2 === 1)) {
+      playNoiseBurst(0.035, 'bandpass', 2400, 1400, 0.08);
+    }
+    // 3. 三味線撥弦旋律 (Shamisen pluck)
+    const pat = (isBoss || isOD) ? melodyBoss : melodyNormal;
+    const noteIdx = pat[step];
+    if (noteIdx >= 0) {
+      const freq = scale[noteIdx] * (isOD ? 1.122 : 1.0);
+      playTone('triangle', freq, freq * 0.992, 0.18, isOD ? 0.11 : 0.08);
+      playTone('sawtooth', freq * 2, freq * 1.98, 0.06, 0.03);
+    }
+    // 4. 瀕死 1 血心跳提示
+    if (game.hp === 1 && (step === 0 || step === 2 || step === 8 || step === 10)) {
+      playTone('sine', 78, 42, 0.12, 0.24);
+    }
+  }, 185);
 }
 
 function playNoiseBurst(dur, filterType, freqStart, freqEnd, vol) {
@@ -699,7 +801,7 @@ function playNoiseBurst(dur, filterType, freqStart, freqEnd, vol) {
   const gain = actx.createGain();
   gain.gain.setValueAtTime(vol * masterVolume, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  src.connect(flt); flt.connect(gain); gain.connect(actx.destination);
+  src.connect(flt); flt.connect(gain); gain.connect(masterBus || actx.destination);
   src.start(now); src.stop(now + dur);
 }
 
@@ -713,7 +815,7 @@ function playTone(type, freqStart, freqEnd, dur, vol, delay = 0) {
   if (freqEnd !== freqStart) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), t + dur);
   gain.gain.setValueAtTime(vol * masterVolume, t);
   gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  osc.connect(gain); gain.connect(actx.destination);
+  osc.connect(gain); gain.connect(masterBus || actx.destination);
   osc.start(t); osc.stop(t + dur);
 }
 
@@ -727,6 +829,12 @@ function playSound(type, extra = 1.0) {
     playNoiseBurst(0.18, 'highpass', 1900, 680, 0.28);
     playTone('sawtooth', 500, 1280, 0.06, 0.18);
     playTone('triangle', 980, 200, 0.16, 0.16, 0.04);
+  } else if (type === 'guard_up') {
+    playTone('triangle', 520, 780, 0.08, 0.12);
+    playNoiseBurst(0.06, 'highpass', 2200, 1200, 0.08);
+  } else if (type === 'armor_crack') {
+    playNoiseBurst(0.14, 'bandpass', 1800, 420, 0.28);
+    playTone('square', 640, 180, 0.14, 0.16);
   } else if (type === 'telegraph') {
     playTone('sine', 1320, 1760, 0.1, 0.14);
   } else if (type === 'clang') {
@@ -936,7 +1044,54 @@ let stageGroup, enemyLayer, playerGroup, playerSword, playerGuardShield, guideGr
 let playerTrail;
 let ambientProps = []; // 海鷗、櫻花瓣、火山火星、火焰
 let enemies = [];
-let particles = [], shockRings = [], thrustCones = [], slashWaves = [], foamRings = [];
+let particles = [], shockRings = [], thrustCones = [], slashWaves = [], foamRings = [], impactSlashes = [], armorShards = [];
+let playerSwordLight = null, targetReticle = null;
+let targetFov = 58;
+let prevGuardState = false;
+const __procTexCache = {};
+
+function getProceduralTexture(kind) {
+  if (__procTexCache[kind]) return __procTexCache[kind];
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  if (kind === 'stone') {
+    ctx.fillStyle = '#64748b'; ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 32) {
+      const off = (y / 32) % 2 === 0 ? 0 : 32;
+      for (let x = -32; x < 256; x += 64) {
+        const shade = 82 + Math.floor(Math.random() * 24);
+        ctx.fillStyle = `rgb(${shade},${shade+10},${shade+22})`;
+        ctx.fillRect(x + off + 2, y + 2, 60, 28);
+      }
+    }
+  } else if (kind === 'bridge') {
+    ctx.fillStyle = '#a8a29e'; ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 16) {
+      const s = 158 + Math.floor(Math.random() * 22);
+      ctx.fillStyle = `rgb(${s},${s-4},${s-10})`;
+      ctx.fillRect(0, y + 1, 256, 14);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let x = 0; x < 256; x += 64) ctx.fillRect(x, 0, 2, 256);
+  } else if (kind === 'volcano') {
+    ctx.fillStyle = '#1f2937'; ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#f97316'; ctx.lineWidth = 3;
+    for (let i = 0; i < 14; i++) {
+      ctx.beginPath();
+      let x = Math.random() * 256, y = Math.random() * 256;
+      ctx.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += (Math.random()-0.5)*70; y += (Math.random()-0.5)*70; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 18);
+  __procTexCache[kind] = tex;
+  return tex;
+}
 
 // 四元數空間轉換工具（於 Three.js 動態載入後由 initThreeMath 初始化）
 let _euler = null, _zee = null, _upY = null, _qScreen = null, _q1 = null, _qRest = null;
@@ -1422,6 +1577,21 @@ function createEnemyEntity(typeKey, slotAngle, spawnDelayIdx) {
   armorMeshes.push(helmet);
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.14), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.3 }));
   visor.position.set(0, 1.56, 0.27);
+  // 雙眼發光點（頭目為烈焰金眼，精銳為紅眼）
+  const eyeColor = spec.isBoss ? 0xfef08a : (typeKey === 'red' ? 0xf87171 : 0x7dd3fc);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: eyeColor });
+  [-1, 1].forEach(s => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.04), eyeMat);
+    eye.position.set(s * 0.1, 1.57, 0.34);
+    group.add(eye);
+  });
+  // 背後飄動頭帶 (Hachimaki)
+  const scarf = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.06, 0.55),
+    new THREE.MeshBasicMaterial({ color: spec.blade })
+  );
+  scarf.position.set(0, 1.58, -0.45);
+  group.add(scarf);
 
   // Boss 專屬武士金色前立角飾 (Kabuto Crest)
   if (spec.isBoss) {
@@ -1619,7 +1789,7 @@ function buildBridgeScenery(root) {
   // 主橋面（寬 9.5m、長 130m）
   const deck = new THREE.Mesh(
     new THREE.BoxGeometry(9.6, 1.4, 130),
-    new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.75 })
+    new THREE.MeshStandardMaterial({ map: getProceduralTexture('bridge'), roughness: 0.72 })
   );
   deck.position.set(0, -0.72, -52);
   deck.receiveShadow = true;
@@ -1707,7 +1877,7 @@ function buildBridgeScenery(root) {
 
 // 場景 2：古堡櫻花迴廊（石板路、城垛高牆、朱紅鳥居、火盆、飄落櫻花）
 function buildCastleScenery(root) {
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+  const stoneMat = new THREE.MeshStandardMaterial({ map: getProceduralTexture('stone'), roughness: 0.82 });
   const darkStone = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
   const toriiRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 });
 
@@ -1779,7 +1949,7 @@ function buildCastleScenery(root) {
 
 // 場景 3：火山頂決戰棧道（黑曜石橋、熔岩邊條、火山巨岩柱、符文石碑、上升火星）
 function buildVolcanoScenery(root) {
-  const basaltMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.92, flatShading: true });
+  const basaltMat = new THREE.MeshStandardMaterial({ map: getProceduralTexture('volcano'), roughness: 0.88, flatShading: true });
   const lavaGlow = new THREE.MeshBasicMaterial({ color: 0xf97316 });
 
   const bridge = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.6, 130), basaltMat);
@@ -1886,7 +2056,19 @@ function initThree() {
   playerGuardShield.position.set(0, 1.18, -0.06);
   playerGuardShield.visible = false;
   playerSword.add(playerGuardShield);
+  playerSwordLight = new THREE.PointLight(0x38bdf8, 1.4, 8.5);
+  playerSwordLight.position.set(0, 1.35, 0);
+  playerSword.add(playerSwordLight);
   playerGroup.add(playerSword);
+
+  // 3D 瞄準鎖定光圈（顯示目前揮砍/突刺鎖定的敵人腳下）
+  targetReticle = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.78, 28),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+  );
+  targetReticle.rotation.x = -Math.PI / 2;
+  targetReticle.visible = false;
+  scene.add(targetReticle);
 
   guideGroup = new THREE.Group();
   const ghostSword = createSwordModel(0x7dd3fc, true);
@@ -2207,6 +2389,7 @@ function spawnSlashWave(aimAngle, type) {
 
 function triggerPlayerSlash(slashInfo, power) {
   if (game.phase !== 'fighting' || game.pStun > 0) return;
+  game.lastSlashType = slashInfo.type;
   const isOD = game.overdrive > 0;
   playSound('whoosh', isOD ? 1.35 : power);
   game.swordDepthVel -= 4.2;
@@ -2329,6 +2512,8 @@ function triggerPlayerThrust(power) {
       const p = e.group.position.clone(); p.y += 1.35;
       spawnShockRing(p, 0xfacc15, 4.0);
       spawnSparks(p, 0xfacc15, 24);
+      spawnArmorShards(p, 0xfacc15, 10);
+      spawnFloatingText(p, '⚡ BREAK!', '#facc15', 30);
     }
     const killed = damageEnemy(e, 2, aimAngle, power * 1.25, true);
     if (killed) koCount++;
@@ -2364,7 +2549,14 @@ function damageEnemy(e, dmg, aimAngle, power, isThrust) {
   e.recoil = 0.48;
   e.telegraphArc.visible = false;
   const hitPos = e.group.position.clone(); hitPos.y += 1.35;
-  spawnSparks(hitPos, isThrust ? 0xbae6fd : 0x38bdf8, 15);
+  spawnSparks(hitPos, isThrust ? 0xbae6fd : 0x38bdf8, 16);
+  spawnImpactSlash(hitPos, isThrust ? 'h' : (game.lastSlashType || 'h'), isThrust ? 0xfacc15 : 0x7dd3fc);
+  targetFov = isThrust ? 65 : 62;
+  spawnFloatingText(hitPos, e.hp <= 0 ? `KO! -${dmg}` : `-${dmg}`, e.hp <= 0 ? '#facc15' : '#7dd3fc', e.hp <= 0 ? 28 : 22);
+  if (e.hp <= 0) {
+    spawnArmorShards(hitPos, e.spec.armor, e.spec.isBoss ? 18 : 8);
+    playSound('armor_crack');
+  }
 
   // 更新浮動血點或 Boss 血條
   if (e.spec.isBoss) updateBossHUD(e);
@@ -2610,6 +2802,8 @@ function executeEnemyStrike(attacker) {
       playSound('clang');
       spawnSparks(hitPos, 0x4ade80, 28);
       spawnShockRing(new THREE.Vector3(0, 1.2, game.pZ - 1.5), 0x4ade80, 7.2);
+      spawnFloatingText(hitPos, '✨ PARRY!', '#4ade80', 32);
+      targetFov = 65;
       game.hitStop = 0.085;
       game.shake = 0.24;
       game.stats.parries++;
@@ -2700,6 +2894,57 @@ function updateComboBadge() {
     setTimeout(() => { el.style.transform = 'scale(1)'; }, 90);
   } else {
     el.style.opacity = '0';
+  }
+}
+
+
+function spawnFloatingText(worldPos, text, color = '#facc15', fontSize = 24) {
+  const layer = document.getElementById('combat-text-layer');
+  if (!layer || !camera) return;
+  const v = worldPos.clone().project(camera);
+  if (v.z > 1) return;
+  const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+  const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+  const el = document.createElement('div');
+  el.className = 'float-txt';
+  el.textContent = text;
+  el.style.left = `${sx + (Math.random() - 0.5) * 28}px`;
+  el.style.top = `${sy + (Math.random() - 0.5) * 18}px`;
+  el.style.color = color;
+  el.style.fontSize = `${fontSize}px`;
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 760);
+}
+
+function spawnImpactSlash(pos, slashType, color = 0x7dd3fc) {
+  const plane = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.5, 0.26),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  plane.position.copy(pos);
+  plane.lookAt(camera.position);
+  if (slashType === 'v') plane.rotateZ(Math.PI / 2);
+  else if (slashType === 'dl') plane.rotateZ(-Math.PI / 4);
+  else if (slashType === 'dr') plane.rotateZ(Math.PI / 4);
+  plane.userData = { life: 0.2, maxLife: 0.2 };
+  scene.add(plane);
+  impactSlashes.push(plane);
+}
+
+function spawnArmorShards(pos, color, count = 8) {
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.08, 0.14),
+      new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.3 })
+    );
+    m.position.copy(pos);
+    m.userData = {
+      vel: new THREE.Vector3((Math.random()-0.5)*9, 2.5 + Math.random()*5, (Math.random()-0.5)*9),
+      rot: new THREE.Vector3((Math.random()-0.5)*16, (Math.random()-0.5)*16, (Math.random()-0.5)*16),
+      life: 0.65 + Math.random()*0.25
+    };
+    scene.add(m);
+    armorShards.push(m);
   }
 }
 
@@ -2873,7 +3118,25 @@ function animateFrame() {
   // 頓幀（Hit-Stop）
   if (game.hitStop > 0) {
     game.hitStop -= rawDt;
-    applyCameraTransform(rawDt);
+    for (let i = impactSlashes.length - 1; i >= 0; i--) {
+    const s = impactSlashes[i];
+    s.userData.life -= rawDt;
+    const prog = 1 - Math.max(0, s.userData.life / s.userData.maxLife);
+    s.scale.set(1 + prog * 0.9, 1 - prog * 0.65, 1);
+    s.material.opacity = (1 - prog) * 0.95;
+    if (s.userData.life <= 0) { scene.remove(s); impactSlashes.splice(i, 1); }
+  }
+  for (let i = armorShards.length - 1; i >= 0; i--) {
+    const sh = armorShards[i];
+    sh.position.addScaledVector(sh.userData.vel, dt);
+    sh.userData.vel.y -= 16 * dt;
+    sh.rotation.x += sh.userData.rot.x * dt;
+    sh.rotation.y += sh.userData.rot.y * dt;
+    sh.rotation.z += sh.userData.rot.z * dt;
+    sh.userData.life -= dt;
+    if (sh.userData.life <= 0) { scene.remove(sh); armorShards.splice(i, 1); }
+  }
+  applyCameraTransform(rawDt);
     renderer.render(scene, camera);
     return;
   }
@@ -2939,9 +3202,50 @@ function animateFrame() {
 
   const baseSide = game.pGuard ? -0.22 : 0.32;
   const yawShift = THREE.MathUtils.clamp(-game.relYaw * 0.72, -1.05, 1.05);
-  playerSword.position.x += ((baseSide + yawShift) - playerSword.position.x) * 0.24;
+  playerSword.position.x += ((baseSide + yawShift) - playerSword.position.x) * 0.26;
   playerSword.position.z = BASE_SWORD_Z + game.swordDepth;
-  playerSword.quaternion.slerp(game.targetQuat, 0.38);
+  // 自適應四元數平滑：大角度快速揮動時立即跟手(0.68)，微幅瞄準時平滑抑抖(0.28)
+  const angDiff = playerSword.quaternion.angleTo(game.targetQuat);
+  const slerpFactor = angDiff > 0.22 ? 0.68 : 0.28;
+  playerSword.quaternion.slerp(game.targetQuat, slerpFactor);
+
+  // 防禦舉劍音效回饋
+  if (game.pGuard && !prevGuardState && game.phase === 'fighting') playSound('guard_up');
+  prevGuardState = game.pGuard;
+
+  // 劍身動態光源色彩與無雙發光
+  if (playerSwordLight) {
+    playerSwordLight.color.setHex(game.overdrive > 0 ? 0xfacc15 : (game.pGuard ? 0x7dd3fc : 0x38bdf8));
+    playerSwordLight.intensity = game.overdrive > 0 ? 2.6 : (game.pGuard ? 1.8 : 1.3);
+  }
+
+  // 更新 3D 瞄準鎖定光圈（即時標示目前準心對準的敵人）
+  if (targetReticle) {
+    if (game.phase === 'fighting') {
+      const aimAngle = THREE.MathUtils.clamp(-game.relYaw, -1.1, 1.1);
+      const cands = enemies.filter(e => e.state !== 'dead' && e.dist <= 6.2);
+      if (cands.length > 0) {
+        cands.sort((a, b) => Math.abs(a.angle - aimAngle) - Math.abs(b.angle - aimAngle));
+        const locked = cands[0];
+        targetReticle.visible = true;
+        targetReticle.position.set(locked.group.position.x, 0.06, locked.group.position.z);
+        targetReticle.rotation.z = elapsedTotal * 3.0;
+        targetReticle.material.color.setHex(locked.state === 'guard' ? 0xfacc15 : (locked.state === 'windup' ? 0xf43f5e : 0x38bdf8));
+        const sc = (locked.spec.scale || 1) * (1 + Math.sin(elapsedTotal * 10) * 0.08);
+        targetReticle.scale.set(sc, sc, 1);
+      } else {
+        targetReticle.visible = false;
+      }
+    } else {
+      targetReticle.visible = false;
+    }
+  }
+
+  // 瀕死紅暈與衝刺／無雙速度線
+  const vig = document.getElementById('low-hp-vignette');
+  if (vig) vig.classList.toggle('active', game.phase === 'fighting' && game.hp === 1);
+  const spdLines = document.getElementById('speed-lines');
+  if (spdLines) spdLines.style.opacity = (game.phase === 'advancing' || game.overdrive > 0) ? '0.85' : '0';
 
   if (playerGuardShield) playerGuardShield.visible = (game.phase === 'fighting' || game.phase === 'advancing') && game.pGuard;
 
@@ -3052,6 +3356,12 @@ function applyCameraTransform(rawDt) {
     camera.position.x += (Math.random() - 0.5) * game.shake;
     camera.position.y += (Math.random() - 0.5) * game.shake;
     game.shake = Math.max(0, game.shake - rawDt * 1.5);
+  }
+  const baseFov = game.phase === 'advancing' ? 65 : (game.overdrive > 0 ? 62 : 58);
+  targetFov += (baseFov - targetFov) * Math.min(1, rawDt * 7.5);
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 12);
+    camera.updateProjectionMatrix();
   }
   const lookX = THREE.MathUtils.clamp(-game.relYaw * 1.4, -1.6, 1.6);
   camera.lookAt(lookX, 1.32, game.pZ - 5.5);
