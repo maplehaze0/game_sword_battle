@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Wii 風格體感擊劍 (Phone IMU + PC 3D)</title>
+  <title>Wii 風格體感擊劍 (正握一鍵對正版)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -11,40 +11,89 @@
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     body { margin: 0; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; }
 
-    /* 共用模式切換 */
     .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; }
     .screen.active { display: flex; }
 
-    /* 初始選擇畫面 */
+    /* 初始模式選擇 */
     #mode-select { background: radial-gradient(circle at top, #1e3a8a, #0f172a); gap: 20px; padding: 24px; text-align: center; }
-    .btn { padding: 14px 28px; font-size: 18px; font-weight: 700; border: none; border-radius: 12px; cursor: pointer; transition: transform .1s, opacity .2s; }
+    .btn { padding: 14px 24px; font-size: 16px; font-weight: 700; border: none; border-radius: 12px; cursor: pointer; transition: transform .1s, opacity .2s, box-shadow .2s, background .15s; }
     .btn:active { transform: scale(0.96); }
     .btn-primary { background: #38bdf8; color: #0f172a; }
+    .btn-success { background: #22c55e; color: #052e16; }
     .btn-secondary { background: #334155; color: #f8fafc; border: 1px solid #475569; }
+    .btn-cal { background: #0ea5e9; color: #fff; border: 2px solid #7dd3fc; }
+    .small { font-size: 12px; color: #94a3b8; line-height: 1.45; }
 
-    /* PC 遊戲畫面 HUD */
+    /* PC 遊戲畫面 */
     #pc-screen { background: #000; }
     #canvas-container { position: fixed; inset: 0; }
-    #hud { position: fixed; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; pointer-events: none; z-index: 10; }
-    .hud-box { background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(6px); padding: 12px 18px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); }
-    .bar-bg { width: 180px; height: 12px; background: #334155; border-radius: 6px; overflow: hidden; margin-top: 6px; }
+    #pc-cal-flash { position: fixed; inset: 0; background: radial-gradient(circle, rgba(56,189,248,0.32), transparent 70%); pointer-events: none; opacity: 0; transition: opacity .35s ease-out; z-index: 12; }
+
+    /* PC 戰鬥 HUD */
+    #hud { position: fixed; top: 16px; left: 16px; right: 16px; display: none; justify-content: space-between; pointer-events: none; z-index: 10; gap: 10px; }
+    .hud-box { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(6px); padding: 12px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); pointer-events: auto; }
+    .bar-bg { width: 170px; height: 12px; background: #334155; border-radius: 6px; overflow: hidden; margin-top: 6px; }
     .bar-fill { height: 100%; transition: width .15s; }
-    #status-banner { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); font-size: 42px; font-weight: 900; text-shadow: 0 4px 16px rgba(0,0,0,0.7); pointer-events: none; z-index: 15; opacity: 0; transition: opacity .2s; }
+    #status-banner { position: fixed; top: 18%; left: 50%; transform: translateX(-50%); font-size: 38px; font-weight: 900; text-shadow: 0 4px 16px rgba(0,0,0,0.8); pointer-events: none; z-index: 25; opacity: 0; transition: opacity .2s; white-space: nowrap; }
 
-    /* PC 連線彈窗 */
-    #connect-modal { position: fixed; right: 20px; bottom: 20px; background: rgba(15, 23, 42, 0.92); padding: 16px; border-radius: 14px; border: 1px solid #38bdf8; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 240px; text-align: center; }
-    #qrcode { background: #fff; padding: 8px; border-radius: 8px; }
-    .small { font-size: 12px; color: #94a3b8; line-height: 1.4; }
+    /* PC 賽前準備畫面 */
+    #setup-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 20; display: flex; justify-content: space-between; align-items: center; padding: 20px; }
+    .setup-card { pointer-events: auto; background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px); border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 16px; padding: 18px; width: 272px; display: flex; flex-direction: column; gap: 12px; }
+    #qrcode { background: #fff; padding: 8px; border-radius: 8px; align-self: center; }
+    .setup-banner-top { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.86); border: 1px solid #38bdf8; border-radius: 999px; padding: 8px 20px; font-size: 14px; font-weight: 700; color: #7dd3fc; pointer-events: none; white-space: nowrap; }
 
-    /* 手機手把畫面 */
-    #phone-screen { background: #0f172a; padding: 20px; justify-content: space-between; touch-action: none; }
+    .meter-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    .angle-track { position: relative; height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
+    .angle-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #4ade80); width: 0%; transition: width .06s; }
+    .test-box { background: #1e293b; border-radius: 10px; padding: 10px; font-size: 13px; border: 1px solid #334155; display: flex; flex-direction: column; gap: 6px; }
+    details.adv-box { background: rgba(30, 41, 59, 0.7); border: 1px solid #334155; border-radius: 10px; padding: 8px 10px; }
+    details.adv-box summary { font-size: 12px; color: #94a3b8; cursor: pointer; font-weight: 700; }
+    .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px; color: #cbd5e1; margin-top: 8px; }
+    .toggle-grid label { display: flex; align-items: center; gap: 6px; background: #0f172a; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; margin-top: 4px; }
+
+    /* 手機端畫面 */
+    #phone-screen { background: #0f172a; padding: 16px; justify-content: space-between; touch-action: none; }
     #phone-setup { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 340px; margin: auto; }
     #room-input { width: 100%; padding: 14px; font-size: 20px; text-align: center; border-radius: 10px; border: 1px solid #475569; background: #1e293b; color: #fff; text-transform: uppercase; }
-    #controller-ui { display: none; flex-direction: column; width: 100%; height: 100%; gap: 16px; }
+
+    /* 手機：賽前對正模式（超大拇指區，正握就能直接按） */
+    #phone-cal-ui { display: none; flex-direction: column; width: 100%; height: 100%; gap: 12px; justify-content: space-between; }
+    .phone-top { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 8px; }
+    .guide-card { background: rgba(30, 41, 59, 0.9); border: 1px solid #334155; border-radius: 12px; padding: 10px 14px; font-size: 13px; color: #cbd5e1; line-height: 1.45; text-align: center; }
+
+    /* 超大一鍵對正主按鈕（佔據正握大拇指自然落點） */
+    #phone-cal-btn {
+      flex: 1;
+      width: 100%;
+      border-radius: 24px;
+      border: 3px solid #7dd3fc;
+      background: linear-gradient(180deg, #0284c7, #0369a1);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 26px;
+      font-weight: 900;
+      box-shadow: 0 8px 28px rgba(14, 165, 233, 0.35);
+    }
+    #phone-cal-btn.calibrating {
+      background: linear-gradient(180deg, #22c55e, #16a34a);
+      border-color: #bbf7d0;
+      color: #052e16;
+      box-shadow: 0 0 32px rgba(34, 197, 94, 0.7);
+    }
+    .phone-swing-bar { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+
+    /* 手機：對戰操作模式 */
+    #phone-play-ui { display: none; flex-direction: column; width: 100%; height: 100%; gap: 10px; }
+    #play-cal-btn { width: 100%; padding: 16px; border-radius: 16px; font-size: 18px; font-weight: 800; }
+    #play-cal-btn.calibrating { background: #22c55e; border-color: #bbf7d0; color: #052e16; }
     #guard-btn { flex: 1; width: 100%; border-radius: 24px; border: 3px solid #38bdf8; background: #1e293b; color: #38bdf8; font-size: 28px; font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
     #guard-btn.guarding { background: #0284c7; color: #fff; border-color: #bae6fd; }
-    .phone-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
-    #imu-debug { font-family: monospace; font-size: 12px; color: #94a3b8; }
+    .imu-debug { font-family: monospace; font-size: 12px; color: #94a3b8; text-align: center; }
   </style>
 </head>
 <body>
@@ -52,7 +101,7 @@
   <!-- 1. 模式選擇 -->
   <div id="mode-select" class="screen active">
     <h1 style="margin:0; font-size:32px;">Wii 風格體感擊劍</h1>
-    <p style="color:#94a3b8; max-width:420px; margin:0;">電腦開啟遊戲畫面，手機掃描 QR Code 即可當作體感劍柄。<br>（手機端需透過 HTTPS 開啟才能讀取陀螺儀）</p>
+    <p style="color:#94a3b8; max-width:440px; margin:0;">進遊戲前先正握手機、按一下「一鍵對正」歸零陀螺儀，確認揮動順手後再開打。</p>
     <div style="display:flex; gap:14px; flex-wrap:wrap; justify-content:center;">
       <button class="btn btn-primary" onclick="startPC()">💻 電腦端（開啟遊戲）</button>
       <button class="btn btn-secondary" onclick="startPhone()">📱 手機端（當作手把）</button>
@@ -62,6 +111,68 @@
   <!-- 2. PC 遊戲畫面 -->
   <div id="pc-screen" class="screen">
     <div id="canvas-container"></div>
+    <div id="pc-cal-flash"></div>
+    <div id="status-banner">PARRY!</div>
+
+    <!-- 賽前對正與準備介面 -->
+    <div id="setup-overlay">
+      <div class="setup-banner-top">⚙️ 賽前陀螺儀對正（對手暫停中）</div>
+
+      <!-- 左側：手機連線資訊 -->
+      <div class="setup-card">
+        <div style="font-weight:800; font-size:16px; color:#38bdf8;">1. 連線手機手把</div>
+        <div id="qrcode"></div>
+        <div style="text-align:center; font-size:20px; font-weight:900; letter-spacing:3px;" id="room-code-display">----</div>
+        <div id="peer-pc-log" class="small" style="text-align:center; color:#fbbf24;">連線伺服器初始化中...</div>
+        <div class="small" style="text-align:center; border-top:1px solid #334155; padding-top:8px;">
+          無手機時可用滑鼠測試：<br>移動轉劍／左鍵揮砍／右鍵防禦
+        </div>
+      </div>
+
+      <!-- 右側：一鍵對正與開戰 -->
+      <div class="setup-card">
+        <div style="font-weight:800; font-size:16px; color:#38bdf8;">2. 正握一鍵對正</div>
+        <div class="small">用你最順手的<strong>正握姿勢</strong>指向螢幕，按手機大按鈕（或電腦<strong>空白鍵 / R</strong>）立即對正陀螺儀。</div>
+
+        <button class="btn btn-cal" style="width:100%; padding:14px;" onclick="triggerCalibration(true)">
+          🎯 一鍵對正陀螺儀 (空白鍵 / R)
+        </button>
+
+        <div class="test-box">
+          <div class="meter-row">
+            <span>目前持劍姿態</span>
+            <strong id="setup-stance" style="color:#38bdf8;">直持 (0°)</strong>
+          </div>
+          <div class="angle-track"><div id="setup-angle-bar" class="angle-fill"></div></div>
+          <div class="meter-row" style="margin-top:4px;">
+            <span>試揮偵測</span>
+            <strong id="setup-last-swing" style="color:#94a3b8;">揮動手機試砍</strong>
+          </div>
+        </div>
+
+        <details class="adv-box">
+          <summary>進階軸向微調（通常免調）</summary>
+          <div style="margin-top:8px;">
+            <div class="meter-row">
+              <span class="small">靈敏度</span>
+              <span id="sens-val" class="small" style="color:#f8fafc; font-weight:700;">1.0x</span>
+            </div>
+            <input id="sens-slider" type="range" min="0.6" max="1.6" step="0.1" value="1.0" oninput="updateTuneOptions()" />
+          </div>
+          <div class="toggle-grid">
+            <label><input type="checkbox" id="inv-yaw" onchange="updateTuneOptions()" /> 左右反轉</label>
+            <label><input type="checkbox" id="inv-pitch" onchange="updateTuneOptions()" /> 上下反轉</label>
+            <label><input type="checkbox" id="inv-roll" onchange="updateTuneOptions()" /> 翻滾反轉</label>
+          </div>
+        </details>
+
+        <button class="btn btn-success" style="width:100%; font-size:18px; padding:14px;" onclick="startMatch()">
+          ⚔️ 開始對決
+        </button>
+      </div>
+    </div>
+
+    <!-- 戰鬥中 HUD -->
     <div id="hud">
       <div class="hud-box">
         <div><strong>玩家</strong> <span id="p-state" style="color:#38bdf8;">待機</span></div>
@@ -70,7 +181,11 @@
       </div>
       <div class="hud-box" style="text-align:center;">
         <div style="font-size:22px; font-weight:900;"><span id="score-p">0</span> - <span id="score-e">0</span></div>
-        <div class="small" id="conn-status">等待手機連線（可用滑鼠測試）</div>
+        <div class="small" id="conn-status">滑鼠模式</div>
+        <div style="display:flex; gap:6px; justify-content:center; margin-top:6px;">
+          <button class="btn btn-secondary" style="padding:4px 10px; font-size:12px;" onclick="triggerCalibration(true)">🎯 對正 (空白鍵)</button>
+          <button class="btn btn-secondary" style="padding:4px 10px; font-size:12px;" onclick="enterSetupMode()">⚙️ 暫停</button>
+        </div>
       </div>
       <div class="hud-box" style="text-align:right;">
         <div><span id="e-state" style="color:#f43f5e;">待機</span> <strong>電腦對手</strong></div>
@@ -78,20 +193,11 @@
         <div class="bar-bg"><div id="e-pos-bar" class="bar-fill" style="width:50%; background:#f43f5e;"></div></div>
       </div>
     </div>
-
-    <div id="status-banner">PARRY!</div>
-
-    <div id="connect-modal">
-      <div style="font-weight:700; color:#38bdf8;">手機掃碼當手把</div>
-      <div id="qrcode"></div>
-      <div style="font-size:16px; font-weight:800; letter-spacing:2px;" id="room-code-display">----</div>
-      <div class="small">滑鼠測試：移動轉劍 / 左鍵揮砍 / 右鍵防禦</div>
-      <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="document.getElementById('connect-modal').style.display='none'">隱藏視窗</button>
-    </div>
   </div>
 
   <!-- 3. 手機手把畫面 -->
   <div id="phone-screen" class="screen">
+    <!-- 連線輸入 -->
     <div id="phone-setup">
       <h2 style="margin:0;">手機劍柄連線</h2>
       <input id="room-input" placeholder="輸入 4 碼房號" maxlength="6" />
@@ -99,21 +205,67 @@
       <div id="phone-msg" class="small" style="color:#fbbf24;"></div>
     </div>
 
-    <div id="controller-ui">
+    <!-- 手機：賽前對正畫面 -->
+    <div id="phone-cal-ui">
       <div class="phone-top">
-        <div id="phone-conn-badge" style="color:#4ade80; font-weight:700;">● 已連線</div>
-        <button class="btn btn-secondary" style="padding:8px 14px; font-size:14px;" onclick="recenterPhone()">🎯 歸零校正</button>
+        <div id="phone-conn-badge-1" style="color:#4ade80; font-weight:700;">● 已連線｜賽前對正</div>
+        <div id="cal-status-badge" class="small" style="color:#38bdf8;">尚未對正</div>
       </div>
+
+      <div class="guide-card">
+        <strong>正握手機</strong>讓劍尖指向電腦螢幕，大拇指直接按下方藍色大按鈕即可把陀螺儀對正。
+      </div>
+
+      <button id="phone-cal-btn" onclick="requestPhoneCalibrate()">
+        <span id="phone-cal-title">🎯 一鍵對正陀螺儀</span>
+        <span id="phone-cal-sub" style="font-size:14px; font-weight:500; opacity:0.9;">正握指向螢幕後按一下，劍身立即回正</span>
+      </button>
+
+      <div class="phone-swing-bar">
+        <span style="color:#94a3b8;">試揮偵測</span>
+        <strong id="phone-test-swing" style="color:#38bdf8;">揮動手機試試看</strong>
+      </div>
+
+      <button class="btn btn-success" style="width:100%; padding:16px; font-size:20px; border-radius:16px;" onclick="requestStartMatch()">
+        ⚔️ 對正完成，開始對決！
+      </button>
+
+      <div id="imu-debug-1" class="imu-debug">等待感測器數據...</div>
+    </div>
+
+    <!-- 手機：對戰操作畫面 -->
+    <div id="phone-play-ui">
+      <div class="phone-top">
+        <div id="phone-conn-badge-2" style="color:#4ade80; font-weight:700;">● 對戰中</div>
+        <button class="btn btn-secondary" style="padding:6px 12px; font-size:13px;" onclick="requestPauseSetup()">⚙️ 暫停回對正</button>
+      </div>
+
+      <button id="play-cal-btn" class="btn btn-cal" onclick="requestPhoneCalibrate()">
+        🎯 正握一鍵對正陀螺儀
+      </button>
+
       <div id="guard-btn">
         <span>🛡️ 按住防禦</span>
         <span style="font-size:14px; font-weight:400; opacity:0.8;">放開即可揮砍，垂直格擋可反彈對手</span>
       </div>
-      <div id="imu-debug">等待感測器數據...</div>
+
+      <div id="imu-debug-2" class="imu-debug">等待感測器數據...</div>
     </div>
   </div>
 
 <script>
-// ================= 音效合成 (Web Audio API) =================
+// ================= PeerJS 連線設定 =================
+const PEER_CONFIG = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' }
+    ]
+  }
+};
+
+// ================= Web Audio 音效 =================
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let actx = null;
 function initAudio() { if (!actx) actx = new AudioCtx(); if (actx.state === 'suspended') actx.resume(); }
@@ -153,10 +305,24 @@ function playSound(type) {
     gain.gain.setValueAtTime(0.4, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
     osc.start(now); osc.stop(now + 0.5);
+  } else if (type === 'calibrate') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, now);
+    osc.frequency.setValueAtTime(880.00, now + 0.08);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    osc.start(now); osc.stop(now + 0.26);
+  } else if (type === 'start') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.setValueAtTime(659.25, now + 0.1);
+    osc.frequency.setValueAtTime(880, now + 0.2);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    osc.start(now); osc.stop(now + 0.42);
   }
 }
 
-// ================= 路由：若網址帶 #ROOM 則直接進手機模式 =================
 window.addEventListener('load', () => {
   const hash = location.hash.replace('#', '').trim().toUpperCase();
   if (hash.length >= 4) {
@@ -175,23 +341,98 @@ function showScreen(id) {
 // =====================================================================
 let peer, conn;
 let scene, camera, renderer;
-let playerGroup, enemyGroup, playerSword, enemySword, enemyBody;
+let playerGroup, enemyGroup, playerSword, enemySword, enemyBody, guideGroup;
 let particles = [];
+let calRings = [];
+
+// 四元數空間轉換工具
+const _euler = new THREE.Euler();
+const _zee = new THREE.Vector3(0, 0, 1);
+const _upY = new THREE.Vector3(0, 1, 0);
+const _qScreen = new THREE.Quaternion();
+const _q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -90° around X (Earth -> Three.js World)
+const _qRest = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.36, 0, 0, 'YXZ')); // 正握對正後的標準持劍姿勢
+const _bladeUp = new THREE.Vector3(0, 1, 0);
+const _bladeDir = new THREE.Vector3();
+const _tmpVec = new THREE.Vector3();
+const _tmpEuler = new THREE.Euler();
+
+let qLatestWorld = new THREE.Quaternion();
+let qCalInv = new THREE.Quaternion();
+let qYaw0 = new THREE.Quaternion();
+let qYaw0Inv = new THREE.Quaternion();
+let hasDeviceData = false;
+let isCalibrated = false;
+
+const tipHistory = [];
+
+const tune = {
+  sens: 1.0,
+  invYaw: false,
+  invPitch: false,
+  invRoll: false
+};
+
+function updateTuneOptions() {
+  tune.sens = parseFloat(document.getElementById('sens-slider').value);
+  tune.invYaw = document.getElementById('inv-yaw').checked;
+  tune.invPitch = document.getElementById('inv-pitch').checked;
+  tune.invRoll = document.getElementById('inv-roll').checked;
+  document.getElementById('sens-val').textContent = tune.sens.toFixed(1) + 'x';
+  if (hasDeviceData) applyCurrentDeviceOrientation();
+}
+
+// 將 W3C DeviceOrientation (alpha, beta, gamma) 轉為 Three.js 世界座標四元數
+function computeWorldQuat(alphaDeg, betaDeg, gammaDeg, screenOrientDeg) {
+  const a = THREE.MathUtils.degToRad(alphaDeg || 0);
+  const b = THREE.MathUtils.degToRad(betaDeg || 0);
+  const g = THREE.MathUtils.degToRad(gammaDeg || 0);
+  const o = THREE.MathUtils.degToRad(screenOrientDeg || 0);
+  _euler.set(b, a, -g, 'YXZ');
+  const q = new THREE.Quaternion().setFromEuler(_euler);
+  q.multiply(_q1);
+  if (o) {
+    _qScreen.setFromAxisAngle(_zee, -o);
+    q.multiply(_qScreen);
+  }
+  return q;
+}
+
+// 計算相對旋轉並映射到面向螢幕的使用者座標系
+function applyCurrentDeviceOrientation() {
+  const rPhys = qLatestWorld.clone().multiply(qCalInv);
+  const rUser = qYaw0Inv.clone().multiply(rPhys).multiply(qYaw0);
+
+  _tmpEuler.setFromQuaternion(rUser, 'YXZ');
+  let qFinal = rUser;
+  if (tune.invYaw || tune.invPitch || tune.invRoll || Math.abs(tune.sens - 1.0) > 0.01) {
+    const pitch = _tmpEuler.x * tune.sens * (tune.invPitch ? -1 : 1);
+    const yaw   = _tmpEuler.y * tune.sens * (tune.invYaw ? -1 : 1);
+    const roll  = _tmpEuler.z * tune.sens * (tune.invRoll ? -1 : 1);
+    qFinal = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
+    game.relYaw = yaw;
+  } else {
+    game.relYaw = _tmpEuler.y;
+  }
+  game.targetQuat.copy(qFinal).multiply(_qRest);
+}
 
 const PLATFORM_RADIUS = 5.5;
 const game = {
-  pZ: 1.8, eZ: -1.8,        // 兩人沿 Z 軸對峙（掉出 ±5.5 即落水）
+  phase: 'setup',           // 'setup' | 'playing'
+  pZ: 1.8, eZ: -1.8,
   pScore: 0, eScore: 0,
   pGuard: false, eGuard: false,
   pStun: 0, eStun: 0,
-  pAngle: 0,                // 劍身傾斜角 (0=垂直, PI/2=水平)
+  pAngle: 0,
+  relYaw: 0,
   eAngle: 0,
-  eAction: 'idle',          // idle, windup, attack, guard, stun
-  eAttackDir: 'h',          // 'h' 橫斬, 'v' 縱劈
+  eAction: 'idle',
+  eAttackDir: 'h',
   eTimer: 1.2,
   roundOver: false,
   phoneConnected: false,
-  targetRot: { x: 0, y: 0, z: 0 }
+  targetQuat: _qRest.clone()
 };
 
 function startPC() {
@@ -200,36 +441,240 @@ function startPC() {
   initThree();
   initPCPeer();
   initMouseFallback();
+  enterSetupMode(false);
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      triggerCalibration(true);
+    }
+    if (e.key === 'Escape' && game.phase === 'playing') enterSetupMode(true);
+  });
   animate();
+}
+
+function enterSetupMode(notifyPhone = true) {
+  game.phase = 'setup';
+  game.pGuard = false;
+  game.pStun = 0;
+  game.eStun = 0;
+  game.eAction = 'idle';
+  game.eGuard = false;
+  game.pZ = 1.8;
+  game.eZ = -1.8;
+  game.roundOver = false;
+
+  document.getElementById('setup-overlay').style.display = 'flex';
+  document.getElementById('hud').style.display = 'none';
+  if (guideGroup) guideGroup.visible = true;
+
+  if (notifyPhone && conn && conn.open) {
+    conn.send({ type: 'phase', phase: 'setup' });
+  }
+}
+
+function startMatch() {
+  initAudio();
+  playSound('start');
+  game.phase = 'playing';
+  game.pZ = 1.8; game.eZ = -1.8;
+  game.pStun = 0; game.eStun = 0;
+  game.eAction = 'idle'; game.eTimer = 1.1;
+  game.roundOver = false;
+
+  document.getElementById('setup-overlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'flex';
+  if (guideGroup) guideGroup.visible = false;
+  showBanner('⚔️ 對決開始！', '#4ade80');
+
+  if (conn && conn.open) {
+    conn.send({ type: 'phase', phase: 'playing' });
+  }
 }
 
 function initPCPeer() {
   const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+  const logEl = document.getElementById('peer-pc-log');
   document.getElementById('room-code-display').textContent = code;
-  const joinUrl = `${location.origin}${location.pathname}#${code}`;
-  new QRCode(document.getElementById('qrcode'), { text: joinUrl, width: 150, height: 150 });
 
-  peer = new Peer('SWORD-' + code);
+  if (location.protocol === 'file:') {
+    logEl.textContent = '⚠️ 本機檔案無法產生有效 QR Code，請改用 HTTPS 開啟';
+    logEl.style.color = '#f43f5e';
+  } else {
+    const joinUrl = `${location.origin}${location.pathname}#${code}`;
+    new QRCode(document.getElementById('qrcode'), { text: joinUrl, width: 150, height: 150 });
+  }
+
+  peer = new Peer('SWORD-' + code, PEER_CONFIG);
+  peer.on('open', () => {
+    if (location.protocol !== 'file:') {
+      logEl.textContent = '✓ 已就緒，手機掃碼即可連線';
+      logEl.style.color = '#4ade80';
+    }
+  });
+  peer.on('error', err => {
+    logEl.textContent = 'Peer 錯誤：' + err.type;
+    logEl.style.color = '#f43f5e';
+  });
+
   peer.on('connection', c => {
     conn = c;
     game.phoneConnected = true;
+    logEl.textContent = '📱 手機已連線！正握後按按鈕對正';
+    logEl.style.color = '#4ade80';
     document.getElementById('conn-status').textContent = '📱 手機已連線';
     document.getElementById('conn-status').style.color = '#4ade80';
-    document.getElementById('connect-modal').style.display = 'none';
+
+    conn.on('open', () => {
+      conn.send({ type: 'phase', phase: game.phase });
+    });
 
     conn.on('data', data => {
       if (data.type === 'imu') {
-        // 將手機姿態映射到 3D 劍身
-        game.targetRot.x = THREE.MathUtils.degToRad(data.beta * 0.8);
-        game.targetRot.y = THREE.MathUtils.degToRad(data.alpha * 0.9);
-        game.targetRot.z = THREE.MathUtils.degToRad(-data.gamma * 1.1);
-        game.pAngle = Math.abs(THREE.MathUtils.degToRad(data.gamma));
-        game.pGuard = data.guard;
+        qLatestWorld.copy(computeWorldQuat(data.alpha, data.beta, data.gamma, data.orient));
+        hasDeviceData = true;
+        if (!isCalibrated) triggerCalibration(false);
+        applyCurrentDeviceOrientation();
+        if (game.phase === 'playing') game.pGuard = data.guard;
+      } else if (data.type === 'calibrate') {
+        // 直接使用按下對正按鈕當下帶來的即時感測器角度
+        if (typeof data.alpha === 'number') {
+          qLatestWorld.copy(computeWorldQuat(data.alpha, data.beta, data.gamma, data.orient));
+          hasDeviceData = true;
+        }
+        triggerCalibration(true);
+      } else if (data.type === 'start_game') {
+        if (game.phase !== 'playing') startMatch();
+      } else if (data.type === 'pause_setup') {
+        enterSetupMode(true);
       } else if (data.type === 'swing') {
-        if (!game.pGuard) triggerPlayerSwing(data.dir, data.power);
+        const resolvedDir = resolveSwingDirection(data.dir);
+        if (game.phase === 'setup') {
+          triggerTestSwing(resolvedDir, data.power);
+        } else if (!game.pGuard) {
+          triggerPlayerSwing(resolvedDir, data.power);
+        }
       }
     });
+
+    conn.on('close', () => {
+      game.phoneConnected = false;
+      isCalibrated = false;
+      logEl.textContent = '手機已斷線，請重新掃碼';
+      logEl.style.color = '#fbbf24';
+      document.getElementById('conn-status').textContent = '手機已斷線（滑鼠模式）';
+      document.getElementById('conn-status').style.color = '#fbbf24';
+    });
   });
+}
+
+function resolveSwingDirection(fallbackDir) {
+  if (tipHistory.length >= 2) {
+    const oldest = tipHistory[0];
+    const newest = tipHistory[tipHistory.length - 1];
+    const dx = Math.abs(newest.x - oldest.x);
+    const dy = Math.abs(newest.y - oldest.y);
+    if (dx + dy > 0.12) {
+      return dx >= dy ? 'h' : 'v';
+    }
+  }
+  return fallbackDir;
+}
+
+function triggerTestSwing(dir, power) {
+  initAudio();
+  playSound('whoosh');
+  playerSword.position.z = -1.0;
+  setTimeout(() => playerSword.position.z = -0.4, 130);
+
+  const label = dir === 'h' ? '橫斬 ↔️' : '縱劈 ↕️';
+  const pwrText = Math.min(100, Math.round(power * 75));
+  document.getElementById('setup-last-swing').textContent = `${label} (${pwrText}%)`;
+  document.getElementById('setup-last-swing').style.color = '#4ade80';
+
+  const swordWorldPos = new THREE.Vector3();
+  playerSword.getWorldPosition(swordWorldPos);
+  swordWorldPos.y += 0.7;
+  spawnSparks(swordWorldPos, dir === 'h' ? 0x38bdf8 : 0x4ade80);
+  showBanner(`試揮：${label}`, '#7dd3fc');
+
+  if (conn && conn.open) {
+    conn.send({ type: 'test_swing', label, pwrText });
+  }
+}
+
+// 全握法通用對正：無論正面握、平握(Wii遙控器)或側刃正握，一律以劍尖/背面對齊螢幕正前方並歸零
+function triggerCalibration(showEffect = true) {
+  initAudio();
+  if (hasDeviceData) {
+    qCalInv.copy(qLatestWorld).invert();
+
+    // 取得手機頂端（劍尖 +Y）與背面（鏡頭側 -Z）在水平面的投影，決定玩家面對螢幕的方位角 Yaw0
+    const tipWorld = new THREE.Vector3(0, 1, 0).applyQuaternion(qLatestWorld);
+    const tipH = new THREE.Vector3(tipWorld.x, 0, tipWorld.z);
+    const backWorld = new THREE.Vector3(0, 0, -1).applyQuaternion(qLatestWorld);
+    const backH = new THREE.Vector3(backWorld.x, 0, backWorld.z);
+
+    const tipLen = tipH.length();
+    const backLen = backH.length();
+    const fwd = new THREE.Vector3(0, 0, -1);
+
+    if (tipLen > 0.18) {
+      tipH.divideScalar(tipLen);
+      // 若螢幕面向玩家且手機微微往自己懷裡後傾（beta > 100°），以手機背面為前方
+      if (backLen > 0.25 && tipH.dot(backH.clone().divideScalar(backLen)) < -0.5) {
+        fwd.copy(backH).divideScalar(backLen);
+      } else {
+        fwd.copy(tipH);
+      }
+    } else if (backLen > 0.18) {
+      fwd.copy(backH).divideScalar(backLen);
+    }
+
+    const yawRad = Math.atan2(-fwd.x, -fwd.z);
+    qYaw0.setFromAxisAngle(_upY, yawRad);
+    qYaw0Inv.copy(qYaw0).invert();
+    isCalibrated = true;
+  }
+
+  // 立即把 3D 劍身硬回正到正前方基準，無延遲拖尾
+  game.relYaw = 0;
+  game.targetQuat.copy(_qRest);
+  tipHistory.length = 0;
+  if (playerSword) {
+    playerSword.quaternion.copy(_qRest);
+    playerSword.position.x = game.pGuard ? -0.35 : 0.3;
+  }
+
+  if (showEffect) {
+    playSound('calibrate');
+    showBanner('🎯 陀螺儀已對正', '#38bdf8');
+
+    const flash = document.getElementById('pc-cal-flash');
+    flash.style.opacity = '1';
+    setTimeout(() => { flash.style.opacity = '0'; }, 130);
+
+    const swordWorldPos = new THREE.Vector3();
+    playerSword.getWorldPosition(swordWorldPos);
+    swordWorldPos.y += 0.6;
+    spawnCalibrationRing(swordWorldPos);
+    spawnSparks(swordWorldPos, 0x38bdf8);
+
+    if (conn && conn.open) {
+      conn.send({ type: 'calibrated' });
+    }
+  }
+}
+
+function spawnCalibrationRing(pos) {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.18, 0.28, 36),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+  );
+  ring.position.copy(pos);
+  ring.userData.life = 0.45;
+  ring.userData.maxLife = 0.45;
+  scene.add(ring);
+  calRings.push(ring);
 }
 
 function initThree() {
@@ -246,7 +691,6 @@ function initThree() {
   renderer.shadowMap.enabled = true;
   container.appendChild(renderer.domElement);
 
-  // 燈光
   const hemi = new THREE.HemisphereLight(0xffffff, 0x0284c7, 0.9);
   scene.add(hemi);
   const dir = new THREE.DirectionalLight(0xffffff, 0.9);
@@ -254,7 +698,6 @@ function initThree() {
   dir.castShadow = true;
   scene.add(dir);
 
-  // 海洋
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(120, 120),
     new THREE.MeshPhongMaterial({ color: 0x0284c7, shininess: 90 })
@@ -263,7 +706,6 @@ function initThree() {
   water.position.y = -1.2;
   scene.add(water);
 
-  // 圓形水上擂台
   const platform = new THREE.Mesh(
     new THREE.CylinderGeometry(PLATFORM_RADIUS, PLATFORM_RADIUS * 1.05, 1.2, 48),
     new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 })
@@ -272,7 +714,6 @@ function initThree() {
   platform.receiveShadow = true;
   scene.add(platform);
 
-  // 擂台警戒紅線
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(PLATFORM_RADIUS - 0.35, PLATFORM_RADIUS - 0.08, 48),
     new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
@@ -281,9 +722,22 @@ function initThree() {
   ring.position.y = 0.02;
   scene.add(ring);
 
-  // 建立劍的函式
-  function createSword(color) {
+  function createSword(color, wireframe = false) {
     const g = new THREE.Group();
+    if (wireframe) {
+      const ghostBlade = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.095, 1.85, 8),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, wireframe: true, transparent: true, opacity: 0.45 })
+      );
+      ghostBlade.position.y = 1.15;
+      const ghostGuard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.06, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, wireframe: true, transparent: true, opacity: 0.5 })
+      );
+      ghostGuard.position.y = 0.22;
+      g.add(ghostBlade, ghostGuard);
+      return g;
+    }
     const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.12), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
     guard.position.y = 0.22;
@@ -296,14 +750,26 @@ function initThree() {
     return g;
   }
 
-  // 玩家（半透明視角劍柄）
   playerGroup = new THREE.Group();
   playerSword = createSword(0x38bdf8);
-  playerSword.position.set(0.35, 1.2, -0.4);
+  playerSword.position.set(0.3, 1.2, -0.4);
+  playerSword.quaternion.copy(_qRest);
   playerGroup.add(playerSword);
+
+  // 賽前正前方虛線對齊參考劍
+  guideGroup = new THREE.Group();
+  const ghostSword = createSword(0x7dd3fc, true);
+  ghostSword.position.set(0.3, 1.2, -0.4);
+  ghostSword.quaternion.copy(_qRest);
+  const guideRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.46, 40),
+    new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+  );
+  guideRing.position.set(0.3, 2.05, -0.8);
+  guideGroup.add(ghostSword, guideRing);
+  playerGroup.add(guideGroup);
   scene.add(playerGroup);
 
-  // 對手（Mii 風格簡化人偶）
   enemyGroup = new THREE.Group();
   enemyBody = new THREE.Mesh(
     new THREE.CylinderGeometry(0.35, 0.45, 1.3, 16),
@@ -327,23 +793,25 @@ function initThree() {
   });
 }
 
-// 電腦滑鼠測試支援
 function initMouseFallback() {
   window.addEventListener('mousemove', e => {
     if (game.phoneConnected) return;
     const nx = (e.clientX / window.innerWidth) * 2 - 1;
     const ny = (e.clientY / window.innerHeight) * 2 - 1;
-    game.targetRot.z = -nx * 1.5;
-    game.targetRot.x = -ny * 0.6;
-    game.pAngle = Math.abs(nx * 1.5);
+    const eu = new THREE.Euler(-ny * 0.6 - 0.36, -nx * 0.3, -nx * 1.5, 'YXZ');
+    game.relYaw = -nx * 0.3;
+    game.targetQuat.setFromEuler(eu);
   });
   window.addEventListener('mousedown', e => {
     if (game.phoneConnected) return;
+    if (e.target.closest('.setup-card') || e.target.closest('.hud-box')) return;
     initAudio();
-    if (e.button === 2) game.pGuard = true;
-    else if (e.button === 0 && !game.pGuard) {
+    if (e.button === 2) {
+      if (game.phase === 'playing') game.pGuard = true;
+    } else if (e.button === 0 && !game.pGuard) {
       const dir = game.pAngle > 0.7 ? 'h' : 'v';
-      triggerPlayerSwing(dir, 1.0);
+      if (game.phase === 'setup') triggerTestSwing(dir, 1.0);
+      else triggerPlayerSwing(dir, 1.0);
     }
   });
   window.addEventListener('mouseup', e => { if (e.button === 2) game.pGuard = false; });
@@ -356,7 +824,7 @@ function showBanner(text, color = '#facc15') {
   b.style.color = color;
   b.style.opacity = 1;
   clearTimeout(b._t);
-  b._t = setTimeout(() => b.style.opacity = 0, 650);
+  b._t = setTimeout(() => b.style.opacity = 0, 750);
 }
 
 function spawnSparks(pos, color) {
@@ -373,25 +841,21 @@ function spawnSparks(pos, color) {
   }
 }
 
-// 玩家揮砍判定
 function triggerPlayerSwing(dir, power) {
-  if (game.roundOver || game.pStun > 0) return;
+  if (game.phase !== 'playing' || game.roundOver || game.pStun > 0) return;
   playSound('whoosh');
 
-  // 揮砍動畫瞬間前傾
   playerSword.position.z = -1.0;
   setTimeout(() => playerSword.position.z = -0.4, 120);
 
   const dist = Math.abs(game.pZ - game.eZ);
-  if (dist > 4.2) return; // 距離太遠沒砍到
+  if (dist > 4.2) return;
 
   const hitPos = new THREE.Vector3(0, 1.4, (game.pZ + game.eZ) / 2);
 
-  // 檢查對手是否成功垂直格擋
   const enemyIsHorizontal = game.eAngle > 0.7;
   const playerIsHorizontal = (dir === 'h');
   if (game.eGuard && (enemyIsHorizontal !== playerIsHorizontal)) {
-    // 被完美格擋 -> 玩家硬直！
     playSound('clang');
     spawnSparks(hitPos, 0xfacc15);
     game.pStun = 0.85;
@@ -399,61 +863,54 @@ function triggerPlayerSwing(dir, power) {
     return;
   }
 
-  // 命中對手 -> 擊退
   playSound('hit');
   spawnSparks(hitPos, 0x38bdf8);
   const knockback = (game.eStun > 0 ? 1.45 : 0.85) * Math.min(1.4, Math.max(0.8, power));
   game.eZ -= knockback;
-  game.pZ = Math.max(-PLATFORM_RADIUS + 1.5, game.pZ - knockback * 0.45); // 追擊前進
+  game.pZ = Math.max(-PLATFORM_RADIUS + 1.5, game.pZ - knockback * 0.45);
   showBanner(game.eStun > 0 ? '重擊！' : '命中！', '#38bdf8');
   checkRingOut();
 }
 
-// 對手 AI 更新
 function updateEnemyAI(dt) {
-  if (game.roundOver) return;
+  if (game.phase !== 'playing' || game.roundOver) return;
   if (game.eStun > 0) {
     game.eStun -= dt;
     game.eGuard = false;
-    enemyBody.material.color.setHex(0xfacc15); // 硬直變黃色
+    enemyBody.material.color.setHex(0xfacc15);
     return;
   }
   enemyBody.material.color.setHex(0xf43f5e);
 
-  // 自動維持對峙距離
   const dist = game.pZ - game.eZ;
   if (dist > 3.6) game.eZ += dt * 1.4;
 
   game.eTimer -= dt;
   if (game.eTimer <= 0) {
     if (game.eAction === 'idle' || game.eAction === 'guard') {
-      // 決定下一個動作：55% 蓄力攻擊, 45% 切換防禦角度
       if (Math.random() < 0.55) {
         game.eAction = 'windup';
         game.eGuard = false;
         game.eAttackDir = Math.random() < 0.5 ? 'h' : 'v';
-        game.eTimer = 0.75; // 給玩家 0.75 秒看破並舉劍防禦
+        game.eTimer = 0.75;
       } else {
         game.eAction = 'guard';
         game.eGuard = true;
-        game.eAngle = Math.random() < 0.5 ? 1.4 : 0.0; // 橫防或豎防
+        game.eAngle = Math.random() < 0.5 ? 1.4 : 0.0;
         game.eTimer = 1.1;
       }
     } else if (game.eAction === 'windup') {
-      // 執行攻擊
       playSound('whoosh');
       const playerIsHorizontal = game.pAngle > 0.7;
       const enemyIsHorizontal = (game.eAttackDir === 'h');
       const hitPos = new THREE.Vector3(0, 1.4, (game.pZ + game.eZ) / 2);
 
       if (game.pGuard && (playerIsHorizontal !== enemyIsHorizontal)) {
-        // 玩家完美格擋！對手硬直
         playSound('clang');
         spawnSparks(hitPos, 0x4ade80);
         game.eStun = 1.25;
         showBanner('完美格擋！反擊！', '#4ade80');
       } else {
-        // 玩家被打中
         playSound('hit');
         spawnSparks(hitPos, 0xf43f5e);
         game.pZ += 0.95;
@@ -497,27 +954,36 @@ function animate() {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  if (game.pStun > 0) game.pStun -= dt;
-  updateEnemyAI(dt);
+  if (game.phase === 'playing') {
+    if (game.pStun > 0) game.pStun -= dt;
+    updateEnemyAI(dt);
+  } else {
+    enemyBody.material.color.setHex(0xf43f5e);
+  }
 
-  // 更新角色位置與相機跟隨
   playerGroup.position.z = game.pZ;
   enemyGroup.position.z = game.eZ;
   camera.position.z += ((game.pZ + 3.4) - camera.position.z) * 0.1;
   camera.lookAt(0, 1.3, game.eZ);
 
-  // 玩家劍身平滑插值
-  const guardOffset = game.pGuard ? -0.35 : 0.35;
-  playerSword.position.x += (guardOffset - playerSword.position.x) * 0.2;
-  playerSword.rotation.x += (game.targetRot.x - playerSword.rotation.x) * 0.25;
-  playerSword.rotation.y += (game.targetRot.y - playerSword.rotation.y) * 0.25;
-  playerSword.rotation.z += (game.targetRot.z - playerSword.rotation.z) * 0.25;
+  const baseSide = game.pGuard ? -0.35 : 0.3;
+  const yawShift = THREE.MathUtils.clamp(-game.relYaw * 0.55, -0.7, 0.7);
+  playerSword.position.x += ((baseSide + yawShift) - playerSword.position.x) * 0.22;
+  playerSword.quaternion.slerp(game.targetQuat, 0.36);
 
-  // 對手劍身姿態（清楚提示橫/縱）
-  if (game.eAction === 'windup') {
+  _tmpVec.set(0, 2.0, 0).applyQuaternion(playerSword.quaternion).add(playerSword.position);
+  tipHistory.push({ x: _tmpVec.x, y: _tmpVec.y });
+  if (tipHistory.length > 5) tipHistory.shift();
+
+  _bladeDir.copy(_bladeUp).applyQuaternion(playerSword.quaternion);
+  game.pAngle = Math.abs(Math.atan2(_bladeDir.x, _bladeDir.y));
+  const degAngle = Math.min(90, Math.round(THREE.MathUtils.radToDeg(game.pAngle)));
+  const stanceLabel = game.pAngle > 0.7 ? '橫持' : '直持';
+
+  if (game.phase === 'playing' && game.eAction === 'windup') {
     enemySword.rotation.z = game.eAttackDir === 'h' ? 1.5 : 0.0;
-    enemySword.rotation.x = -0.8; // 舉高蓄力
-  } else if (game.eGuard) {
+    enemySword.rotation.x = -0.8;
+  } else if (game.phase === 'playing' && game.eGuard) {
     enemySword.rotation.z = game.eAngle;
     enemySword.rotation.x = 0.25;
   } else {
@@ -525,7 +991,6 @@ function animate() {
     enemySword.rotation.x *= 0.85;
   }
 
-  // 火花粒子更新
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.position.addScaledVector(p.userData.vel, dt);
@@ -534,11 +999,26 @@ function animate() {
     if (p.userData.life <= 0) { scene.remove(p); particles.splice(i, 1); }
   }
 
-  // 更新 HUD
-  document.getElementById('p-pos-bar').style.width = `${Math.max(0, (PLATFORM_RADIUS - game.pZ) / PLATFORM_RADIUS * 100)}%`;
-  document.getElementById('e-pos-bar').style.width = `${Math.max(0, (PLATFORM_RADIUS + game.eZ) / PLATFORM_RADIUS * 100)}%`;
-  document.getElementById('p-state').textContent = game.pStun > 0 ? '硬直中' : (game.pGuard ? '防禦中' : '戰鬥中');
-  document.getElementById('e-state').textContent = game.eStun > 0 ? '硬直！快攻' : (game.eAction === 'windup' ? (game.eAttackDir === 'h' ? '⚠️ 準備橫斬' : '⚠️ 準備縱劈') : (game.eGuard ? (game.eAngle > 0.7 ? '橫向防禦' : '垂直防禦') : '待機'));
+  for (let i = calRings.length - 1; i >= 0; i--) {
+    const r = calRings[i];
+    r.userData.life -= dt;
+    const progress = 1 - Math.max(0, r.userData.life / r.userData.maxLife);
+    const s = 1 + progress * 4.5;
+    r.scale.set(s, s, s);
+    r.material.opacity = (1 - progress) * 0.9;
+    r.lookAt(camera.position);
+    if (r.userData.life <= 0) { scene.remove(r); calRings.splice(i, 1); }
+  }
+
+  if (game.phase === 'setup') {
+    document.getElementById('setup-stance').textContent = `${stanceLabel} (${degAngle}°)`;
+    document.getElementById('setup-angle-bar').style.width = `${(degAngle / 90) * 100}%`;
+  } else {
+    document.getElementById('p-pos-bar').style.width = `${Math.max(0, (PLATFORM_RADIUS - game.pZ) / PLATFORM_RADIUS * 100)}%`;
+    document.getElementById('e-pos-bar').style.width = `${Math.max(0, (PLATFORM_RADIUS + game.eZ) / PLATFORM_RADIUS * 100)}%`;
+    document.getElementById('p-state').textContent = game.pStun > 0 ? '硬直中' : (game.pGuard ? `防禦中 (${stanceLabel})` : `戰鬥中 (${stanceLabel})`);
+    document.getElementById('e-state').textContent = game.eStun > 0 ? '硬直！快攻' : (game.eAction === 'windup' ? (game.eAttackDir === 'h' ? '⚠️ 準備橫斬' : '⚠️ 準備縱劈') : (game.eGuard ? (game.eAngle > 0.7 ? '橫向防禦' : '垂直防禦') : '待機'));
+  }
 
   renderer.render(scene, camera);
 }
@@ -547,18 +1027,30 @@ function animate() {
 //                           手機端：IMU 手把
 // =====================================================================
 let phoneConn = null;
-let zeroAlpha = 0, curAlpha = 0, curBeta = 0, curGamma = 0;
+let curAlpha = 0, curBeta = 0, curGamma = 0;
+let hasSensor = false;
 let isGuarding = false;
 let lastSwingTime = 0;
+let imuStarted = false;
 
 function startPhone() { showScreen('phone-screen'); }
+
+function setPhonePhase(phase) {
+  document.getElementById('phone-setup').style.display = 'none';
+  if (phase === 'playing') {
+    document.getElementById('phone-cal-ui').style.display = 'none';
+    document.getElementById('phone-play-ui').style.display = 'flex';
+  } else {
+    document.getElementById('phone-play-ui').style.display = 'none';
+    document.getElementById('phone-cal-ui').style.display = 'flex';
+  }
+}
 
 async function connectPhone() {
   const code = document.getElementById('room-input').value.trim().toUpperCase();
   const msg = document.getElementById('phone-msg');
   if (code.length < 4) { msg.textContent = '請輸入 4 碼房號'; return; }
 
-  // 1. iOS 13+ 必須在點擊事件內請求感測器權限
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       const res = await DeviceOrientationEvent.requestPermission();
@@ -573,22 +1065,99 @@ async function connectPhone() {
     return;
   }
 
-  msg.textContent = '連線中...';
-  const p = new Peer();
+  msg.textContent = '連線伺服器中...';
+  const p = new Peer(PEER_CONFIG);
+  p.on('error', err => {
+    msg.textContent = '連線失敗：' + err.type + '（請確認房號與網路）';
+  });
   p.on('open', () => {
+    msg.textContent = '正在配對房間 ' + code + '...';
     phoneConn = p.connect('SWORD-' + code);
     phoneConn.on('open', () => {
-      document.getElementById('phone-setup').style.display = 'none';
-      document.getElementById('controller-ui').style.display = 'flex';
-      startIMULoop();
+      setPhonePhase('setup');
+      if (!imuStarted) startIMULoop();
     });
-    phoneConn.on('error', () => { msg.textContent = '連線失敗，請確認房號'; });
+    phoneConn.on('data', data => {
+      if (data.type === 'calibrated') {
+        showPhoneCalibratedFeedback();
+      } else if (data.type === 'phase') {
+        setPhonePhase(data.phase);
+      } else if (data.type === 'test_swing') {
+        const el = document.getElementById('phone-test-swing');
+        el.textContent = `${data.label} (${data.pwrText}%)`;
+        el.style.color = '#4ade80';
+      }
+    });
+    phoneConn.on('error', err => { msg.textContent = '配對失敗：' + err; });
+    phoneConn.on('close', () => {
+      document.getElementById('phone-conn-badge-1').textContent = '● 已斷線';
+      document.getElementById('phone-conn-badge-1').style.color = '#f43f5e';
+      document.getElementById('phone-conn-badge-2').textContent = '● 已斷線';
+      document.getElementById('phone-conn-badge-2').style.color = '#f43f5e';
+    });
   });
 }
 
-function recenterPhone() { zeroAlpha = curAlpha; }
+function getScreenOrient() {
+  return (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+}
+
+// 按下對正按鈕：直接把按下當下那一瞬間的感測器數值一併送給電腦立即歸零對正
+function requestPhoneCalibrate() {
+  if (!phoneConn || !phoneConn.open) return;
+  const payload = { type: 'calibrate' };
+  if (hasSensor) {
+    payload.alpha = curAlpha;
+    payload.beta = curBeta;
+    payload.gamma = curGamma;
+    payload.orient = getScreenOrient();
+  }
+  phoneConn.send(payload);
+  showPhoneCalibratedFeedback();
+}
+
+function requestStartMatch() {
+  if (!phoneConn || !phoneConn.open) return;
+  phoneConn.send({ type: 'start_game' });
+  setPhonePhase('playing');
+  if (navigator.vibrate) navigator.vibrate(50);
+}
+
+function requestPauseSetup() {
+  if (!phoneConn || !phoneConn.open) return;
+  isGuarding = false;
+  phoneConn.send({ type: 'pause_setup' });
+  setPhonePhase('setup');
+}
+
+function showPhoneCalibratedFeedback() {
+  const calBtn = document.getElementById('phone-cal-btn');
+  const titleEl = document.getElementById('phone-cal-title');
+  const subEl = document.getElementById('phone-cal-sub');
+  const playBtn = document.getElementById('play-cal-btn');
+  const badge = document.getElementById('cal-status-badge');
+
+  calBtn.classList.add('calibrating');
+  titleEl.textContent = '✓ 已對正！';
+  subEl.textContent = '現在可揮動確認方向，或直接按下方開始對決';
+  playBtn.classList.add('calibrating');
+  playBtn.textContent = '✓ 陀螺儀已對正！';
+  badge.textContent = '✓ 已對正';
+  badge.style.color = '#4ade80';
+  if (navigator.vibrate) navigator.vibrate([30, 40, 60]);
+
+  clearTimeout(calBtn._t);
+  calBtn._t = setTimeout(() => {
+    calBtn.classList.remove('calibrating');
+    titleEl.textContent = '🎯 一鍵對正陀螺儀';
+    subEl.textContent = '正握指向螢幕後按一下，劍身立即回正';
+    playBtn.classList.remove('calibrating');
+    playBtn.textContent = '🎯 正握一鍵對正陀螺儀';
+  }, 1000);
+}
 
 function startIMULoop() {
+  imuStarted = true;
   const guardBtn = document.getElementById('guard-btn');
   const setGuard = v => { isGuarding = v; guardBtn.classList.toggle('guarding', v); };
   guardBtn.addEventListener('touchstart', e => { e.preventDefault(); setGuard(true); });
@@ -598,42 +1167,38 @@ function startIMULoop() {
 
   window.addEventListener('deviceorientation', e => {
     if (e.alpha === null) return;
+    hasSensor = true;
     curAlpha = e.alpha;
     curBeta = e.beta || 0;
     curGamma = e.gamma || 0;
   });
 
-  // 偵測揮劍角速度
   window.addEventListener('devicemotion', e => {
     const r = e.rotationRate;
     if (!r || !phoneConn || !phoneConn.open) return;
     const speed = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0);
     const now = performance.now();
-    if (speed > 260 && (now - lastSwingTime) > 300) {
+    if (speed > 230 && (now - lastSwingTime) > 280) {
       lastSwingTime = now;
-      // 根據主要旋轉軸判斷橫斬 (h) 或縱劈 (v)
       const dir = Math.abs(r.alpha || 0) > Math.abs(r.beta || 0) ? 'h' : 'v';
       phoneConn.send({ type: 'swing', dir, power: speed / 300 });
       if (navigator.vibrate) navigator.vibrate(35);
     }
   });
 
-  // 以 ~50Hz 串流姿態給電腦
   setInterval(() => {
-    if (!phoneConn || !phoneConn.open) return;
-    let relAlpha = curAlpha - zeroAlpha;
-    if (relAlpha > 180) relAlpha -= 360;
-    if (relAlpha < -180) relAlpha += 360;
-
+    if (!phoneConn || !phoneConn.open || !hasSensor) return;
     phoneConn.send({
       type: 'imu',
-      alpha: relAlpha,
-      beta: curBeta - 45, // 預設握持仰角補償
+      alpha: curAlpha,
+      beta: curBeta,
       gamma: curGamma,
+      orient: getScreenOrient(),
       guard: isGuarding
     });
-    document.getElementById('imu-debug').textContent =
-      `A:${relAlpha.toFixed(0)}° B:${curBeta.toFixed(0)}° G:${curGamma.toFixed(0)}° | ${isGuarding ? '防禦' : '攻擊'}`;
+    const txt = `A:${curAlpha.toFixed(0)}° B:${curBeta.toFixed(0)}° G:${curGamma.toFixed(0)}°`;
+    document.getElementById('imu-debug-1').textContent = txt;
+    document.getElementById('imu-debug-2').textContent = `${txt} | ${isGuarding ? '防禦' : '攻擊'}`;
   }, 20);
 }
 </script>
