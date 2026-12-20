@@ -141,7 +141,7 @@
     <div id="overdrive-banner">🔥 無雙劍氣發動！全範圍破防！</div>
     <div id="status-banner">DOUBLE CLEAVE!</div>
     <div id="countdown-banner">STAGE 1</div>
-    <div id="ver-badge">v8 劍道生存戰 Showdown</div>
+    <div id="ver-badge">v8.1 劍道生存戰 Showdown</div>
 
     <!-- Boss 血條 -->
     <div id="boss-hud">
@@ -1043,8 +1043,7 @@ function advanceToWave(idx) {
 
   const isBossWave = idx === stg.waves.length - 1;
   showCountdownText(
-    isBossWave ? `⚠️ FINAL WAVE
-${stg.waves[idx].title}` : `WAVE ${idx + 1} / ${stg.waves.length}`,
+    isBossWave ? `⚠️ FINAL WAVE\n${stg.waves[idx].title}` : `WAVE ${idx + 1} / ${stg.waves.length}`,
     isBossWave ? '#f43f5e' : '#7dd3fc',
     1150
   );
@@ -1053,8 +1052,7 @@ ${stg.waves[idx].title}` : `WAVE ${idx + 1} / ${stg.waves.length}`,
 
 function showCountdownText(text, color, dur) {
   const el = document.getElementById('countdown-banner');
-  el.innerHTML = text.replace('
-', '<br>');
+  el.innerHTML = text.replace(/\n/g, '<br>');
   el.style.color = color;
   el.style.fontSize = text.length > 10 ? '44px' : '64px';
   el.style.opacity = '1';
@@ -1643,7 +1641,7 @@ function initPCPeer() {
     logEl.textContent = '⚠️ 請透過 HTTPS（GitHub Pages）開啟以產生 QR Code';
     logEl.style.color = '#f43f5e';
   } else {
-    const joinUrl = `${location.origin}${location.pathname}#${code}`;
+    const joinUrl = `${location.origin}${location.pathname}?t=${Date.now()}#${code}`;
     renderQRCode(joinUrl);
     urlEl.textContent = joinUrl;
     urlEl.style.display = 'block';
